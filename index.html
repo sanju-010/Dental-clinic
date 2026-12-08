@@ -1,0 +1,1541 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>StoreMate — Inventory & PDF Estimates</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- jsPDF & AutoTable for crisp PDF generation -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+    <style>
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background-color: #f1f5f9;
+            -webkit-tap-highlight-color: transparent;
+        }
+        /* Hide scrollbars cleanly where appropriate */
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        
+        /* Smooth modal animations */
+        @keyframes slideUp {
+            from { transform: translateY(24px); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+        .animate-slide-up { animation: slideUp 0.22s ease-out forwards; }
+        .animate-fade-in { animation: fadeIn 0.18s ease-out forwards; }
+    </style>
+</head>
+<body class="text-slate-800 antialiased selection:bg-indigo-100 selection:text-indigo-700">
+
+    <!-- Main Mobile-First App Container -->
+    <div id="app-shell" class="max-w-md mx-auto min-h-screen bg-slate-50 shadow-xl relative flex flex-col border-x border-slate-200/70">
+
+        <!-- Toast Notification Container -->
+        <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 z-[100] w-[92%] max-w-sm pointer-events-none flex flex-col gap-2"></div>
+
+        <!-- =========================================================
+             VIEW 1: AUTHENTICATION (LOGIN / CREATE ACCOUNT)
+        ========================================================== -->
+        <section id="auth-view" class="flex-1 flex flex-col justify-between p-6 bg-white">
+            <div class="pt-6">
+                <!-- App Brand Header -->
+                <div class="w-14 h-14 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shadow-lg shadow-indigo-200 mb-5">
+                    <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/>
+                    </svg>
+                </div>
+                <h1 class="text-2xl font-bold text-slate-900 tracking-tight">StoreMate</h1>
+                <p class="text-sm text-slate-500 mt-1">Offline store inventory & instant PDF estimates.</p>
+
+                <!-- Auth Mode Tabs -->
+                <div class="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-xl mt-7">
+                    <button type="button" id="tab-login" onclick="switchAuthMode('login')" class="py-2.5 text-sm font-semibold rounded-lg bg-white text-indigo-600 shadow-sm transition">
+                        Login
+                    </button>
+                    <button type="button" id="tab-signup" onclick="switchAuthMode('signup')" class="py-2.5 text-sm font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition">
+                        Create Account
+                    </button>
+                </div>
+
+                <!-- Auth Form -->
+                <form id="auth-form" onsubmit="handleAuthSubmit(event)" class="mt-6 space-y-4">
+                    <div>
+                        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Username</label>
+                        <input type="text" id="auth-username" required autocomplete="username" placeholder="e.g. hardware_store"
+                            class="w-full px-4 py-3 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none text-sm font-medium transition">
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Password</label>
+                        <input type="password" id="auth-password" required autocomplete="current-password" placeholder="••••••••"
+                            class="w-full px-4 py-3 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none text-sm font-medium transition">
+                    </div>
+
+                    <div id="auth-error" class="hidden p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-600 text-xs font-medium"></div>
+
+                    <button type="submit" id="auth-submit-btn"
+                        class="w-full py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-semibold text-sm shadow-md shadow-indigo-200 transition">
+                        Sign In to Store
+                    </button>
+                </form>
+            </div>
+
+            <!-- Restore Backup Option on Login Screen (Useful when switching phones/browsers) -->
+            <div class="pt-6 border-t border-slate-100 mt-8">
+                <p class="text-xs text-slate-400 text-center mb-3">Moving from another device or browser?</p>
+                <label class="w-full py-2.5 px-4 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer transition">
+                    <svg class="w-4 h-4 text-indigo-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/>
+                    </svg>
+                    <span>Restore Data from Backup (.json)</span>
+                    <input type="file" accept=".json,application/json" class="hidden" onchange="handleBackupRestore(event)">
+                </label>
+            </div>
+        </section>
+
+        <!-- =========================================================
+             VIEW 2: MAIN INVENTORY DASHBOARD
+        ========================================================== -->
+        <section id="main-view" class="hidden flex-1 flex flex-col pb-24">
+            <!-- Top App Bar -->
+            <header class="sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-4 pt-4 pb-3">
+                <div class="flex items-center justify-between gap-2">
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-1.5">
+                            <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                            <span id="header-username" class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">@user</span>
+                        </div>
+                        <h2 id="header-store-name" class="text-lg font-bold text-slate-900 truncate">My Store</h2>
+                    </div>
+
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <!-- Store Details & Backup Settings Button -->
+                        <button type="button" onclick="openSettingsModal()" title="Store Settings & Backup"
+                            class="p-2.5 rounded-xl bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-indigo-600 transition">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/>
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+                            </svg>
+                        </button>
+
+                        <!-- Logout Button -->
+                        <button type="button" onclick="handleLogout()" title="Logout"
+                            class="p-2.5 rounded-xl bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-600 transition">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/>
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Live Search Bar -->
+                <div class="relative mt-3">
+                    <svg class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                    </svg>
+                    <input type="text" id="search-input" oninput="renderItemList()" placeholder="Search item name, rack location, unit..."
+                        class="w-full pl-10 pr-9 py-2.5 rounded-xl bg-slate-100 focus:bg-white border border-transparent focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 text-sm outline-none transition">
+                    <button type="button" id="clear-search-btn" onclick="clearSearch()" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                        </svg>
+                    </button>
+                </div>
+
+                <!-- Quick Stats Bar -->
+                <div class="flex items-center justify-between mt-2.5 px-0.5 text-xs text-slate-500">
+                    <span id="item-count-label">0 items in stock</span>
+                    <button type="button" onclick="openEstimateModal()" class="text-indigo-600 font-semibold hover:underline flex items-center gap-1">
+                        <span>New Estimate</span>
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/>
+                        </svg>
+                    </button>
+                </div>
+            </header>
+
+            <!-- Store Setup Prompt Banner (Shown if store name/address not yet configured) -->
+            <div id="setup-store-banner" class="hidden mx-4 mt-3 p-3.5 rounded-2xl bg-amber-50 border border-amber-200/80 flex items-center justify-between gap-3">
+                <div class="text-xs text-amber-900">
+                    <p class="font-semibold">Set up your Store Details</p>
+                    <p class="text-amber-700 mt-0.5">Add name, address & phone for PDF estimates.</p>
+                </div>
+                <button type="button" onclick="openSettingsModal()" class="shrink-0 px-3 py-1.5 rounded-lg bg-amber-600 text-white text-xs font-semibold shadow-sm hover:bg-amber-700 transition">
+                    Setup
+                </button>
+            </div>
+
+            <!-- Item List Container -->
+            <main id="items-container" class="flex-1 p-4 space-y-3">
+                <!-- Populated dynamically by JS -->
+            </main>
+
+            <!-- Floating Bottom Plus (+) Action Menu & Button -->
+            <div id="fab-backdrop" onclick="toggleFabMenu(false)" class="hidden fixed inset-0 bg-slate-900/30 backdrop-blur-[1px] z-30 animate-fade-in"></div>
+            
+            <div class="fixed bottom-6 left-1/2 -translate-x-1/2 w-full max-w-md px-5 z-40 pointer-events-none flex flex-col items-end">
+                <!-- Two-Choice Action Menu -->
+                <div id="fab-menu" class="hidden mb-3 flex flex-col gap-2.5 items-end pointer-events-auto animate-slide-up">
+                    <button type="button" onclick="toggleFabMenu(false); openEstimateModal();"
+                        class="flex items-center gap-3 pl-4 pr-3 py-2.5 rounded-2xl bg-white text-slate-800 shadow-xl border border-slate-100 hover:bg-indigo-50 transition group">
+                        <span class="text-sm font-semibold group-hover:text-indigo-600">Create Estimate</span>
+                        <span class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-600 flex items-center justify-center">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                            </svg>
+                        </span>
+                    </button>
+
+                    <button type="button" onclick="toggleFabMenu(false); openItemFormModal();"
+                        class="flex items-center gap-3 pl-4 pr-3 py-2.5 rounded-2xl bg-white text-slate-800 shadow-xl border border-slate-100 hover:bg-indigo-50 transition group">
+                        <span class="text-sm font-semibold group-hover:text-indigo-600">Add New Item</span>
+                        <span class="w-10 h-10 rounded-xl bg-indigo-100 text-indigo-600 flex items-center justify-center">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/>
+                            </svg>
+                        </span>
+                    </button>
+                </div>
+
+                <!-- Main Floating Plus Button -->
+                <button type="button" id="fab-button" onclick="toggleFabMenu()" aria-label="Add Item or Estimate"
+                    class="pointer-events-auto w-14 h-14 rounded-2xl bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white shadow-lg shadow-indigo-300 flex items-center justify-center transition-transform duration-200">
+                    <svg id="fab-icon" class="w-7 h-7 transition-transform duration-200" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
+                    </svg>
+                </button>
+            </div>
+        </section>
+
+        <!-- =========================================================
+             MODAL 1: ITEM DETAIL VIEW (CLICKED FROM LIST)
+        ========================================================== -->
+        <div id="detail-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in">
+            <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl max-h-[90vh] flex flex-col overflow-hidden shadow-2xl animate-slide-up">
+                <!-- Image Banner -->
+                <div class="relative h-56 bg-slate-100 shrink-0">
+                    <img id="detail-image" src="" alt="Item photo" class="w-full h-full object-cover">
+                    <button type="button" onclick="closeModal('detail-modal')"
+                        class="absolute top-3 right-3 w-9 h-9 rounded-full bg-slate-900/60 text-white flex items-center justify-center backdrop-blur-xs hover:bg-slate-900 transition">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                        </svg>
+                    </button>
+                    <span id="detail-unit-badge" class="absolute bottom-3 left-3 px-3 py-1 rounded-full bg-slate-900/75 text-white text-xs font-semibold backdrop-blur-xs">
+                        per nos
+                    </span>
+                </div>
+
+                <!-- Content -->
+                <div class="p-5 overflow-y-auto space-y-4">
+                    <div class="flex items-start justify-between gap-3">
+                        <div>
+                            <h3 id="detail-name" class="text-xl font-bold text-slate-900">Item Name</h3>
+                            <p id="detail-updated" class="text-xs text-slate-400 mt-0.5">Updated recently</p>
+                        </div>
+                        <div class="text-right shrink-0">
+                            <span id="detail-price" class="text-xl font-bold text-indigo-600">0.00</span>
+                            <span id="detail-unit-text" class="block text-xs text-slate-500">/ nos</span>
+                        </div>
+                    </div>
+
+                    <!-- Storage Location / Description -->
+                    <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-100">
+                        <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                            <svg class="w-3.5 h-3.5 text-indigo-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/>
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/>
+                            </svg>
+                            Storage Location / Description
+                        </span>
+                        <p id="detail-description" class="text-sm text-slate-700 font-medium mt-1">No location description provided.</p>
+                    </div>
+
+                    <!-- Extra Details -->
+                    <div id="detail-extra-box" class="p-3.5 rounded-2xl bg-slate-50 border border-slate-100">
+                        <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Extra Details & Notes</span>
+                        <p id="detail-extra" class="text-sm text-slate-600 mt-1 whitespace-pre-line">No extra details.</p>
+                    </div>
+                </div>
+
+                <!-- Footer Actions -->
+                <div class="p-4 border-t border-slate-100 bg-slate-50/70 grid grid-cols-2 gap-3 shrink-0">
+                    <button type="button" id="detail-delete-btn"
+                        class="py-3 rounded-xl border border-rose-200 bg-white hover:bg-rose-50 text-rose-600 font-semibold text-sm flex items-center justify-center gap-1.5 transition">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                        </svg>
+                        <span>Delete</span>
+                    </button>
+                    <button type="button" id="detail-edit-btn"
+                        class="py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm flex items-center justify-center gap-1.5 shadow-sm transition">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
+                        </svg>
+                        <span>Edit Item</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- =========================================================
+             MODAL 2: ADD / EDIT ITEM FORM
+        ========================================================== -->
+        <div id="item-form-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in">
+            <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl max-h-[92vh] flex flex-col overflow-hidden shadow-2xl animate-slide-up">
+                <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between shrink-0">
+                    <h3 id="item-form-title" class="text-lg font-bold text-slate-900">Add New Item</h3>
+                    <button type="button" onclick="closeModal('item-form-modal')" class="p-1.5 rounded-xl text-slate-400 hover:bg-slate-100 hover:text-slate-700">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                        </svg>
+                    </button>
+                </div>
+
+                <form id="item-form" onsubmit="handleSaveItem(event)" class="p-5 overflow-y-auto space-y-4">
+                    <input type="hidden" id="item-id">
+
+                    <!-- Image Upload & Preview -->
+                    <div>
+                        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Item Photo</label>
+                        <div class="flex items-center gap-3">
+                            <div class="w-20 h-20 rounded-2xl bg-slate-100 border border-slate-200 overflow-hidden shrink-0 flex items-center justify-center relative">
+                                <img id="item-image-preview" src="" alt="Preview" class="hidden w-full h-full object-cover">
+                                <svg id="item-image-placeholder" class="w-7 h-7 text-slate-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+                                </svg>
+                            </div>
+                            <div class="flex-1 space-y-2">
+                                <label class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold cursor-pointer transition">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/>
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/>
+                                    </svg>
+                                    <span>Choose / Take Photo</span>
+                                    <input type="file" id="item-image-input" accept="image/*" class="hidden" onchange="handleImageSelection(event)">
+                                </label>
+                                <button type="button" id="remove-image-btn" onclick="clearItemImage()" class="hidden block text-xs text-rose-600 font-medium hover:underline">
+                                    Remove photo
+                                </button>
+                                <p class="text-[11px] text-slate-400">Auto-compressed for fast offline backup.</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Item Name -->
+                    <div>
+                        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Item Name *</label>
+                        <input type="text" id="item-name" required placeholder="e.g. PVC Pipe 1 inch, Basmati Rice"
+                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none text-sm">
+                    </div>
+
+                    <!-- Price & Unit Row -->
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Price *</label>
+                            <input type="number" id="item-price" step="0.01" min="0" required placeholder="0.00"
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none text-sm font-semibold">
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Unit *</label>
+                            <select id="item-unit-select" onchange="toggleCustomUnitInput()"
+                                class="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none text-sm font-medium">
+                                <option value="nos">nos (Numbers)</option>
+                                <option value="sq ft">sq ft (Square Feet)</option>
+                                <option value="kg">kg (Kilogram)</option>
+                                <option value="g">g (Gram)</option>
+                                <option value="liter">liter (Liter)</option>
+                                <option value="meter">meter (Meter)</option>
+                                <option value="length">length (Length)</option>
+                                <option value="box">box (Box)</option>
+                                <option value="pack">pack (Pack)</option>
+                                <option value="custom">+ Custom Unit...</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Custom Unit Field (Shown when 'custom' is chosen) -->
+                    <div id="custom-unit-wrapper" class="hidden">
+                        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Custom Unit Name *</label>
+                        <input type="text" id="item-custom-unit" placeholder="e.g. bundle, roll, feet, ton"
+                            class="w-full px-3.5 py-2.5 rounded-xl border border-indigo-200 bg-indigo-50/40 focus:bg-white focus:border-indigo-500 outline-none text-sm">
+                    </div>
+
+                    <!-- Small Description / Where it is stored -->
+                    <div>
+                        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Storage Location / Short Description</label>
+                        <input type="text" id="item-description" placeholder="e.g. Rack B, Shelf 3 — Back Godown"
+                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none text-sm">
+                    </div>
+
+                    <!-- Extra Details -->
+                    <div>
+                        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Other Details (Optional)</label>
+                        <textarea id="item-extra" rows="2" placeholder="Brand, color, supplier info, specs..."
+                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none text-sm"></textarea>
+                    </div>
+
+                    <button type="submit"
+                        class="w-full py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm shadow-md shadow-indigo-200 transition">
+                        Save Item
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        <!-- =========================================================
+             MODAL 3: STORE SETTINGS & BACKUP / RESTORE
+        ========================================================== -->
+        <div id="settings-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in">
+            <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl max-h-[92vh] flex flex-col overflow-hidden shadow-2xl animate-slide-up">
+                <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between shrink-0">
+                    <h3 class="text-lg font-bold text-slate-900">Store & Data Backup</h3>
+                    <button type="button" onclick="closeModal('settings-modal')" class="p-1.5 rounded-xl text-slate-400 hover:bg-slate-100 hover:text-slate-700">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                        </svg>
+                    </button>
+                </div>
+
+                <div class="p-5 overflow-y-auto space-y-6">
+                    <!-- Store Profile Form -->
+                    <form id="store-settings-form" onsubmit="handleSaveStoreSettings(event)" class="space-y-3.5">
+                        <div class="flex items-center justify-between">
+                            <h4 class="text-xs font-bold uppercase tracking-wider text-indigo-600">Store Details (Printed on PDF)</h4>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">Store / Business Name</label>
+                            <input type="text" id="setting-store-name" placeholder="e.g. Royal Hardware & Paints"
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-indigo-500 outline-none text-sm">
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">Store Address</label>
+                            <textarea id="setting-store-address" rows="2" placeholder="e.g. Main Market Road, Near Bus Stand"
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-indigo-500 outline-none text-sm"></textarea>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">Phone Number</label>
+                            <input type="tel" id="setting-store-phone" placeholder="e.g. +91 98765 43210"
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-indigo-500 outline-none text-sm">
+                        </div>
+
+                        <button type="submit"
+                            class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm shadow-sm transition">
+                            Save Store Details
+                        </button>
+                    </form>
+
+                    <hr class="border-slate-100">
+
+                    <!-- Backup & Restore Section -->
+                    <div class="space-y-3">
+                        <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500">Offline Data Backup & Restore</h4>
+                        <p class="text-xs text-slate-500 leading-relaxed">
+                            Your items and photos are saved locally on this device. Download a backup file regularly to keep your data safe or transfer it to another phone.
+                        </p>
+
+                        <div class="grid grid-cols-1 gap-2.5 pt-1">
+                            <button type="button" onclick="downloadBackupFile()"
+                                class="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-sm transition">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+                                </svg>
+                                <span>Download Backup (.json)</span>
+                            </button>
+
+                            <label class="w-full py-3 px-4 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-700 font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer transition">
+                                <svg class="w-4 h-4 text-indigo-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/>
+                                </svg>
+                                <span>Restore from Backup (.json)</span>
+                                <input type="file" accept=".json,application/json" class="hidden" onchange="handleBackupRestore(event)">
+                            </label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- =========================================================
+             MODAL 4: CREATE ESTIMATE & DOWNLOAD PDF
+        ========================================================== -->
+        <div id="estimate-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in">
+            <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl h-[94vh] sm:h-[88vh] flex flex-col overflow-hidden shadow-2xl animate-slide-up">
+                <!-- Header -->
+                <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between shrink-0">
+                    <div>
+                        <h3 class="text-lg font-bold text-slate-900">Create Estimate</h3>
+                        <p id="estimate-date-preview" class="text-xs text-slate-400">Date: Today</p>
+                    </div>
+                    <button type="button" onclick="closeModal('estimate-modal')" class="p-1.5 rounded-xl text-slate-400 hover:bg-slate-100 hover:text-slate-700">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                        </svg>
+                    </button>
+                </div>
+
+                <!-- Scrollable Estimate Builder Body -->
+                <div class="flex-1 overflow-y-auto p-4 space-y-4">
+                    <!-- Optional Customer Name -->
+                    <div>
+                        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">Customer Name (Optional)</label>
+                        <input type="text" id="estimate-customer-name" placeholder="e.g. Walk-in Customer / Mr. Sharma"
+                            class="w-full px-3.5 py-2 rounded-xl border border-slate-200 focus:border-indigo-500 outline-none text-sm">
+                    </div>
+
+                    <!-- Search & Add Item Picker -->
+                    <div class="bg-slate-50 p-3 rounded-2xl border border-slate-200/80 space-y-2.5">
+                        <label class="block text-xs font-bold uppercase tracking-wider text-indigo-600">Add Items to Estimate</label>
+                        <div class="relative">
+                            <input type="text" id="estimate-item-search" oninput="renderEstimatePicker()" placeholder="Search inventory item to add..."
+                                class="w-full px-3.5 py-2 rounded-xl bg-white border border-slate-200 focus:border-indigo-500 outline-none text-sm">
+                        </div>
+                        <div id="estimate-picker-list" class="max-h-36 overflow-y-auto space-y-1.5 pr-1">
+                            <!-- Matching inventory items rendered here -->
+                        </div>
+                    </div>
+
+                    <!-- Selected Estimate Line Items -->
+                    <div>
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Estimate Items (<span id="estimate-line-count">0</span>)</span>
+                            <button type="button" onclick="clearEstimateLines()" class="text-xs text-rose-600 font-medium hover:underline">Clear All</button>
+                        </div>
+
+                        <div id="estimate-lines-container" class="space-y-2.5">
+                            <!-- Selected items with qty inputs rendered here -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Footer Total & Download PDF Button -->
+                <div class="p-4 border-t border-slate-200 bg-slate-50 shrink-0 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <span class="text-sm font-semibold text-slate-600">Grand Total</span>
+                        <span id="estimate-grand-total" class="text-2xl font-bold text-slate-900">0.00</span>
+                    </div>
+
+                    <button type="button" onclick="generateEstimatePDF()"
+                        class="w-full py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-semibold text-sm shadow-md shadow-indigo-200 flex items-center justify-center gap-2 transition">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                        </svg>
+                        <span>Download Estimate PDF</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- =========================================================
+             CUSTOM CONFIRMATION DIALOG (Replaces browser confirm())
+        ========================================================== -->
+        <div id="confirm-modal" class="hidden fixed inset-0 z-[60] bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
+            <div class="bg-white w-full max-w-xs rounded-3xl p-5 shadow-2xl space-y-4 animate-slide-up">
+                <h4 id="confirm-title" class="text-base font-bold text-slate-900">Are you sure?</h4>
+                <p id="confirm-message" class="text-xs text-slate-500 leading-relaxed">This action cannot be undone.</p>
+                <div class="grid grid-cols-2 gap-2.5 pt-1">
+                    <button type="button" id="confirm-cancel-btn" class="py-2.5 rounded-xl border border-slate-200 text-slate-700 font-semibold text-xs hover:bg-slate-50">
+                        Cancel
+                    </button>
+                    <button type="button" id="confirm-ok-btn" class="py-2.5 rounded-xl bg-rose-600 text-white font-semibold text-xs hover:bg-rose-700">
+                        Confirm
+                    </button>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- =========================================================
+         JAVASCRIPT APPLICATION LOGIC (IndexedDB + UI + PDF)
+    ========================================================== -->
+    <script>
+        /**
+         * 1. INDEXEDDB WRAPPER FOR UNLIMITED LOCAL STORAGE OF ITEMS & PHOTOS
+         */
+        const DB_NAME = 'StoreMateOfflineDB';
+        const DB_VERSION = 1;
+        let dbInstance = null;
+
+        function openDatabase() {
+            return new Promise((resolve, reject) => {
+                if (dbInstance) return resolve(dbInstance);
+                const request = indexedDB.open(DB_NAME, DB_VERSION);
+
+                request.onupgradeneeded = (event) => {
+                    const db = event.target.result;
+                    if (!db.objectStoreNames.contains('users')) {
+                        db.createObjectStore('users', { keyPath: 'username' });
+                    }
+                    if (!db.objectStoreNames.contains('stores')) {
+                        db.createObjectStore('stores', { keyPath: 'username' });
+                    }
+                    if (!db.objectStoreNames.contains('items')) {
+                        const itemStore = db.createObjectStore('items', { keyPath: 'id' });
+                        itemStore.createIndex('username', 'username', { unique: false });
+                    }
+                };
+
+                request.onsuccess = (event) => {
+                    dbInstance = event.target.result;
+                    resolve(dbInstance);
+                };
+
+                request.onerror = (event) => reject(event.target.error);
+            });
+        }
+
+        async function dbGet(storeName, key) {
+            const db = await openDatabase();
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction(storeName, 'readonly');
+                const req = tx.objectStore(storeName).get(key);
+                req.onsuccess = () => resolve(req.result);
+                req.onerror = () => reject(req.error);
+            });
+        }
+
+        async function dbPut(storeName, value) {
+            const db = await openDatabase();
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction(storeName, 'readwrite');
+                const req = tx.objectStore(storeName).put(value);
+                req.onsuccess = () => resolve(req.result);
+                req.onerror = () => reject(req.error);
+            });
+        }
+
+        async function dbDelete(storeName, key) {
+            const db = await openDatabase();
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction(storeName, 'readwrite');
+                const req = tx.objectStore(storeName).delete(key);
+                req.onsuccess = () => resolve();
+                req.onerror = () => reject(req.error);
+            });
+        }
+
+        async function dbGetAll(storeName) {
+            const db = await openDatabase();
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction(storeName, 'readonly');
+                const req = tx.objectStore(storeName).getAll();
+                req.onsuccess = () => resolve(req.result || []);
+                req.onerror = () => reject(req.error);
+            });
+        }
+
+        async function dbGetItemsByUser(username) {
+            const db = await openDatabase();
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction('items', 'readonly');
+                const index = tx.objectStore('items').index('username');
+                const req = index.getAll(username);
+                req.onsuccess = () => resolve(req.result || []);
+                req.onerror = () => reject(req.error);
+            });
+        }
+
+        /**
+         * 2. APPLICATION STATE & HELPERS
+         */
+        let currentUser = null;
+        let currentStore = { storeName: '', address: '', phone: '' };
+        let userItems = [];
+        let authMode = 'login'; // 'login' | 'signup'
+        let pendingImageBase64 = '';
+        let estimateLines = []; // [{ itemId, name, unit, price, qty }]
+
+        // Clean SVG fallback image for items without a photo
+        const FALLBACK_IMAGE = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200' viewBox='0 0 200 200'%3E%3Crect width='200' height='200' fill='%23f1f5f9'/%3E%3Cpath d='M100 62l36 18v40l-36 18-36-18V80l36-18zm0 8.5L73 84l27 13.5L127 84l-27-13.5zm-28 21v24l24 12v-24l-24-12zm56 0l-24 12v24l24-12v-24z' fill='%2394a3b8'/%3E%3C/svg%3E";
+
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const colors = type === 'error'
+                ? 'bg-rose-600 text-white'
+                : type === 'info'
+                ? 'bg-slate-800 text-white'
+                : 'bg-emerald-600 text-white';
+
+            toast.className = `${colors} px-4 py-3 rounded-2xl shadow-lg text-xs font-semibold flex items-center justify-between gap-2 animate-slide-up`;
+            toast.innerHTML = `<span>${escapeHtml(message)}</span>`;
+            container.appendChild(toast);
+
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transition = 'opacity 0.25s ease';
+                setTimeout(() => toast.remove(), 250);
+            }, 2600);
+        }
+
+        function showConfirm(title, message) {
+            return new Promise((resolve) => {
+                const modal = document.getElementById('confirm-modal');
+                document.getElementById('confirm-title').textContent = title;
+                document.getElementById('confirm-message').textContent = message;
+                modal.classList.remove('hidden');
+
+                const cleanup = (result) => {
+                    modal.classList.add('hidden');
+                    resolve(result);
+                };
+
+                document.getElementById('confirm-ok-btn').onclick = () => cleanup(true);
+                document.getElementById('confirm-cancel-btn').onclick = () => cleanup(false);
+            });
+        }
+
+        function escapeHtml(str) {
+            if (!str) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        function formatMoney(num) {
+            return Number(num || 0).toLocaleString('en-IN', {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2
+            });
+        }
+
+        function formatDateTime(isoString) {
+            if (!isoString) return 'Just now';
+            const date = new Date(isoString);
+            return date.toLocaleDateString('en-GB', {
+                day: '2-digit',
+                month: 'short',
+                year: 'numeric'
+            }) + ' · ' + date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        }
+
+        function openModal(id) {
+            document.getElementById(id).classList.remove('hidden');
+        }
+
+        function closeModal(id) {
+            document.getElementById(id).classList.add('hidden');
+        }
+
+        /**
+         * 3. AUTHENTICATION FLOW (USERNAME + PASSWORD ONLY)
+         */
+        function switchAuthMode(mode) {
+            authMode = mode;
+            const loginTab = document.getElementById('tab-login');
+            const signupTab = document.getElementById('tab-signup');
+            const submitBtn = document.getElementById('auth-submit-btn');
+            const errorBox = document.getElementById('auth-error');
+
+            errorBox.classList.add('hidden');
+
+            if (mode === 'login') {
+                loginTab.className = 'py-2.5 text-sm font-semibold rounded-lg bg-white text-indigo-600 shadow-sm transition';
+                signupTab.className = 'py-2.5 text-sm font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition';
+                submitBtn.textContent = 'Sign In to Store';
+            } else {
+                signupTab.className = 'py-2.5 text-sm font-semibold rounded-lg bg-white text-indigo-600 shadow-sm transition';
+                loginTab.className = 'py-2.5 text-sm font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition';
+                submitBtn.textContent = 'Create New Account';
+            }
+        }
+
+        async function handleAuthSubmit(event) {
+            event.preventDefault();
+            const rawUsername = document.getElementById('auth-username').value.trim();
+            const username = rawUsername.toLowerCase();
+            const password = document.getElementById('auth-password').value;
+            const errorBox = document.getElementById('auth-error');
+
+            errorBox.classList.add('hidden');
+
+            if (!username || !password) {
+                errorBox.textContent = 'Please enter both username and password.';
+                errorBox.classList.remove('hidden');
+                return;
+            }
+
+            try {
+                const existingUser = await dbGet('users', username);
+
+                if (authMode === 'signup') {
+                    // Duplicate Username Check
+                    if (existingUser) {
+                        errorBox.textContent = `Username "${rawUsername}" is already taken. Please choose another.`;
+                        errorBox.classList.remove('hidden');
+                        return;
+                    }
+
+                    await dbPut('users', {
+                        username,
+                        displayName: rawUsername,
+                        password,
+                        createdAt: new Date().toISOString()
+                    });
+
+                    // Create default store record
+                    await dbPut('stores', {
+                        username,
+                        storeName: `${rawUsername}'s Store`,
+                        address: '',
+                        phone: ''
+                    });
+
+                    showToast('Account created! Welcome to StoreMate.');
+                    await loginUser(username);
+                } else {
+                    // Login Check
+                    if (!existingUser || existingUser.password !== password) {
+                        errorBox.textContent = 'Invalid username or password.';
+                        errorBox.classList.remove('hidden');
+                        return;
+                    }
+
+                    await loginUser(username);
+                }
+            } catch (err) {
+                console.error(err);
+                errorBox.textContent = 'Storage error occurred. Please try again.';
+                errorBox.classList.remove('hidden');
+            }
+        }
+
+        async function loginUser(username) {
+            currentUser = username;
+            localStorage.setItem('storemate_active_user', username);
+
+            const storeData = await dbGet('stores', username);
+            currentStore = storeData || { username, storeName: 'My Store', address: '', phone: '' };
+
+            await loadUserInventory();
+
+            document.getElementById('auth-view').classList.add('hidden');
+            document.getElementById('main-view').classList.remove('hidden');
+            updateHeaderUI();
+        }
+
+        function handleLogout() {
+            currentUser = null;
+            userItems = [];
+            estimateLines = [];
+            localStorage.removeItem('storemate_active_user');
+            document.getElementById('auth-password').value = '';
+            document.getElementById('main-view').classList.add('hidden');
+            document.getElementById('auth-view').classList.remove('hidden');
+            showToast('Logged out successfully', 'info');
+        }
+
+        function updateHeaderUI() {
+            document.getElementById('header-username').textContent = `@${currentUser}`;
+            document.getElementById('header-store-name').textContent = currentStore.storeName || 'My Store';
+
+            const banner = document.getElementById('setup-store-banner');
+            if (!currentStore.address && !currentStore.phone) {
+                banner.classList.remove('hidden');
+            } else {
+                banner.classList.add('hidden');
+            }
+        }
+
+        /**
+         * 4. INVENTORY LISTING, SEARCH & DETAIL VIEW
+         */
+        async function loadUserInventory() {
+            if (!currentUser) return;
+            const items = await dbGetItemsByUser(currentUser);
+            // Sort newest updated first
+            userItems = items.sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt));
+            renderItemList();
+        }
+
+        function clearSearch() {
+            document.getElementById('search-input').value = '';
+            renderItemList();
+        }
+
+        function renderItemList() {
+            const container = document.getElementById('items-container');
+            const query = document.getElementById('search-input').value.trim().toLowerCase();
+            const clearBtn = document.getElementById('clear-search-btn');
+
+            clearBtn.classList.toggle('hidden', query.length === 0);
+
+            const filtered = userItems.filter(item => {
+                return (
+                    item.name.toLowerCase().includes(query) ||
+                    (item.description && item.description.toLowerCase().includes(query)) ||
+                    (item.unit && item.unit.toLowerCase().includes(query)) ||
+                    (item.extra && item.extra.toLowerCase().includes(query))
+                );
+            });
+
+            document.getElementById('item-count-label').textContent =
+                `${filtered.length} ${filtered.length === 1 ? 'item' : 'items'}${query ? ' found' : ' in stock'}`;
+
+            if (filtered.length === 0) {
+                container.innerHTML = `
+                    <div class="text-center py-14 px-6 bg-white rounded-3xl border border-dashed border-slate-200 mt-2">
+                        <div class="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mx-auto mb-3">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/>
+                            </svg>
+                        </div>
+                        <h3 class="text-sm font-bold text-slate-800">${query ? 'No matching items' : 'Your store list is empty'}</h3>
+                        <p class="text-xs text-slate-400 mt-1">
+                            ${query ? 'Try searching with a different keyword.' : 'Tap the + button below to add your first item.'}
+                        </p>
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = filtered.map(item => `
+                <div onclick="openItemDetail('${item.id}')"
+                    class="bg-white p-3 rounded-2xl border border-slate-200/75 shadow-2xs hover:border-indigo-300 active:scale-[0.99] transition cursor-pointer flex items-center gap-3.5">
+                    <img src="${item.image || FALLBACK_IMAGE}" alt="${escapeHtml(item.name)}"
+                        class="w-16 h-16 rounded-xl object-cover bg-slate-100 shrink-0 border border-slate-100">
+                    
+                    <div class="flex-1 min-w-0">
+                        <div class="flex items-start justify-between gap-2">
+                            <h3 class="text-sm font-bold text-slate-900 truncate">${escapeHtml(item.name)}</h3>
+                            <span class="text-sm font-bold text-indigo-600 shrink-0">
+                                ${formatMoney(item.price)}
+                                <span class="text-[11px] font-medium text-slate-400">/${escapeHtml(item.unit)}</span>
+                            </span>
+                        </div>
+
+                        <p class="text-xs text-slate-500 truncate mt-0.5">
+                            ${item.description ? escapeHtml(item.description) : '<span class="italic text-slate-400">No storage note</span>'}
+                        </p>
+
+                        <div class="flex items-center justify-between mt-2">
+                            <span class="text-[11px] text-slate-400">Updated ${formatDateTime(item.updatedAt)}</span>
+                            <span class="text-[11px] font-semibold text-indigo-600">View &rsaquo;</span>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function openItemDetail(itemId) {
+            const item = userItems.find(i => i.id === itemId);
+            if (!item) return;
+
+            document.getElementById('detail-image').src = item.image || FALLBACK_IMAGE;
+            document.getElementById('detail-unit-badge').textContent = `Unit: ${item.unit}`;
+            document.getElementById('detail-name').textContent = item.name;
+            document.getElementById('detail-updated').textContent = `Last updated: ${formatDateTime(item.updatedAt)}`;
+            document.getElementById('detail-price').textContent = formatMoney(item.price);
+            document.getElementById('detail-unit-text').textContent = `per ${item.unit}`;
+            document.getElementById('detail-description').textContent = item.description || 'No storage location specified.';
+            document.getElementById('detail-extra').textContent = item.extra || 'No additional notes.';
+
+            document.getElementById('detail-edit-btn').onclick = () => {
+                closeModal('detail-modal');
+                openItemFormModal(item);
+            };
+
+            document.getElementById('detail-delete-btn').onclick = async () => {
+                const confirmed = await showConfirm(
+                    'Delete Item?',
+                    `Remove "${item.name}" from your store inventory?`
+                );
+                if (confirmed) {
+                    await dbDelete('items', item.id);
+                    closeModal('detail-modal');
+                    await loadUserInventory();
+                    showToast('Item deleted', 'info');
+                }
+            };
+
+            openModal('detail-modal');
+        }
+
+        /**
+         * 5. FLOATING ACTION BUTTON (+) MENU
+         */
+        let isFabOpen = false;
+        function toggleFabMenu(forceState) {
+            isFabOpen = typeof forceState === 'boolean' ? forceState : !isFabOpen;
+            const menu = document.getElementById('fab-menu');
+            const backdrop = document.getElementById('fab-backdrop');
+            const icon = document.getElementById('fab-icon');
+
+            if (isFabOpen) {
+                menu.classList.remove('hidden');
+                backdrop.classList.remove('hidden');
+                icon.style.transform = 'rotate(45deg)';
+            } else {
+                menu.classList.add('hidden');
+                backdrop.classList.add('hidden');
+                icon.style.transform = 'rotate(0deg)';
+            }
+        }
+
+        /**
+         * 6. ADD / EDIT ITEM MODAL & IMAGE COMPRESSION
+         */
+        function openItemFormModal(itemToEdit = null) {
+            const form = document.getElementById('item-form');
+            form.reset();
+
+            const presetUnits = ['nos', 'sq ft', 'kg', 'g', 'liter', 'meter', 'length', 'box', 'pack'];
+
+            if (itemToEdit) {
+                document.getElementById('item-form-title').textContent = 'Edit Item';
+                document.getElementById('item-id').value = itemToEdit.id;
+                document.getElementById('item-name').value = itemToEdit.name;
+                document.getElementById('item-price').value = itemToEdit.price;
+                document.getElementById('item-description').value = itemToEdit.description || '';
+                document.getElementById('item-extra').value = itemToEdit.extra || '';
+
+                if (presetUnits.includes(itemToEdit.unit)) {
+                    document.getElementById('item-unit-select').value = itemToEdit.unit;
+                    document.getElementById('custom-unit-wrapper').classList.add('hidden');
+                } else {
+                    document.getElementById('item-unit-select').value = 'custom';
+                    document.getElementById('custom-unit-wrapper').classList.remove('hidden');
+                    document.getElementById('item-custom-unit').value = itemToEdit.unit;
+                }
+
+                pendingImageBase64 = itemToEdit.image || '';
+            } else {
+                document.getElementById('item-form-title').textContent = 'Add New Item';
+                document.getElementById('item-id').value = '';
+                document.getElementById('item-unit-select').value = 'nos';
+                document.getElementById('custom-unit-wrapper').classList.add('hidden');
+                pendingImageBase64 = '';
+            }
+
+            updateImagePreviewUI();
+            openModal('item-form-modal');
+        }
+
+        function toggleCustomUnitInput() {
+            const select = document.getElementById('item-unit-select');
+            const customWrapper = document.getElementById('custom-unit-wrapper');
+            const customInput = document.getElementById('item-custom-unit');
+
+            if (select.value === 'custom') {
+                customWrapper.classList.remove('hidden');
+                customInput.required = true;
+                customInput.focus();
+            } else {
+                customWrapper.classList.add('hidden');
+                customInput.required = false;
+            }
+        }
+
+        function updateImagePreviewUI() {
+            const preview = document.getElementById('item-image-preview');
+            const placeholder = document.getElementById('item-image-placeholder');
+            const removeBtn = document.getElementById('remove-image-btn');
+
+            if (pendingImageBase64) {
+                preview.src = pendingImageBase64;
+                preview.classList.remove('hidden');
+                placeholder.classList.add('hidden');
+                removeBtn.classList.remove('hidden');
+            } else {
+                preview.src = '';
+                preview.classList.add('hidden');
+                placeholder.classList.remove('hidden');
+                removeBtn.classList.add('hidden');
+            }
+        }
+
+        function clearItemImage() {
+            pendingImageBase64 = '';
+            document.getElementById('item-image-input').value = '';
+            updateImagePreviewUI();
+        }
+
+        // Resize & compress image via Canvas so backups stay lightweight
+        function handleImageSelection(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const img = new Image();
+                img.onload = () => {
+                    const MAX_WIDTH = 560;
+                    let width = img.width;
+                    let height = img.height;
+
+                    if (width > MAX_WIDTH) {
+                        height = Math.round((height * MAX_WIDTH) / width);
+                        width = MAX_WIDTH;
+                    }
+
+                    const canvas = document.createElement('canvas');
+                    canvas.width = width;
+                    canvas.height = height;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, width, height);
+
+                    pendingImageBase64 = canvas.toDataURL('image/jpeg', 0.72);
+                    updateImagePreviewUI();
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        async function handleSaveItem(event) {
+            event.preventDefault();
+
+            const id = document.getElementById('item-id').value || ('item_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6));
+            const name = document.getElementById('item-name').value.trim();
+            const price = parseFloat(document.getElementById('item-price').value);
+            const unitSelect = document.getElementById('item-unit-select').value;
+            const customUnit = document.getElementById('item-custom-unit').value.trim();
+            const unit = unitSelect === 'custom' ? (customUnit || 'nos') : unitSelect;
+            const description = document.getElementById('item-description').value.trim();
+            const extra = document.getElementById('item-extra').value.trim();
+
+            if (!name || isNaN(price)) {
+                showToast('Please enter a valid item name and price', 'error');
+                return;
+            }
+
+            const itemRecord = {
+                id,
+                username: currentUser,
+                name,
+                price,
+                unit,
+                description,
+                extra,
+                image: pendingImageBase64,
+                updatedAt: new Date().toISOString()
+            };
+
+            await dbPut('items', itemRecord);
+            closeModal('item-form-modal');
+            await loadUserInventory();
+            showToast('Item saved successfully');
+        }
+
+        /**
+         * 7. STORE SETTINGS & JSON BACKUP / RESTORE
+         */
+        function openSettingsModal() {
+            document.getElementById('setting-store-name').value = currentStore.storeName || '';
+            document.getElementById('setting-store-address').value = currentStore.address || '';
+            document.getElementById('setting-store-phone').value = currentStore.phone || '';
+            openModal('settings-modal');
+        }
+
+        async function handleSaveStoreSettings(event) {
+            event.preventDefault();
+            currentStore = {
+                username: currentUser,
+                storeName: document.getElementById('setting-store-name').value.trim() || 'My Store',
+                address: document.getElementById('setting-store-address').value.trim(),
+                phone: document.getElementById('setting-store-phone').value.trim()
+            };
+
+            await dbPut('stores', currentStore);
+            updateHeaderUI();
+            closeModal('settings-modal');
+            showToast('Store details saved');
+        }
+
+        async function downloadBackupFile() {
+            try {
+                const users = await dbGetAll('users');
+                const stores = await dbGetAll('stores');
+                const items = await dbGetAll('items');
+
+                const backupPayload = {
+                    app: 'StoreMate',
+                    version: 1,
+                    exportedAt: new Date().toISOString(),
+                    data: { users, stores, items }
+                };
+
+                const jsonString = JSON.stringify(backupPayload, null, 2);
+                const blob = new Blob([jsonString], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+
+                const dateStamp = new Date().toISOString().slice(0, 10);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `StoreMate_Backup_${dateStamp}.json`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+
+                showToast('Backup file downloaded');
+            } catch (err) {
+                console.error(err);
+                showToast('Failed to export backup', 'error');
+            }
+        }
+
+        async function handleBackupRestore(event) {
+            const file = event.target.files[0];
+            event.target.value = ''; // Reset input so same file can be chosen again
+            if (!file) return;
+
+            try {
+                const text = await file.text();
+                const parsed = JSON.parse(text);
+
+                if (!parsed || parsed.app !== 'StoreMate' || !parsed.data) {
+                    showToast('Invalid StoreMate backup file', 'error');
+                    return;
+                }
+
+                const { users = [], stores = [], items = [] } = parsed.data;
+
+                const confirmed = await showConfirm(
+                    'Restore Backup Data?',
+                    `This will import ${users.length} account(s) and ${items.length} item(s) onto this device.`
+                );
+                if (!confirmed) return;
+
+                for (const u of users) await dbPut('users', u);
+                for (const s of stores) await dbPut('stores', s);
+                for (const i of items) await dbPut('items', i);
+
+                if (currentUser) {
+                    const updatedStore = await dbGet('stores', currentUser);
+                    if (updatedStore) currentStore = updatedStore;
+                    updateHeaderUI();
+                    await loadUserInventory();
+                }
+
+                showToast(`Restored ${items.length} items successfully!`);
+            } catch (err) {
+                console.error(err);
+                showToast('Could not read backup file', 'error');
+            }
+        }
+
+        /**
+         * 8. CREATE ESTIMATE & GENERATE PRINTABLE PDF
+         */
+        function openEstimateModal() {
+            const todayStr = new Date().toLocaleDateString('en-GB', {
+                day: '2-digit', month: 'short', year: 'numeric'
+            });
+            document.getElementById('estimate-date-preview').textContent = `Date: ${todayStr}`;
+            document.getElementById('estimate-item-search').value = '';
+            renderEstimatePicker();
+            renderEstimateLines();
+            openModal('estimate-modal');
+        }
+
+        function renderEstimatePicker() {
+            const pickerContainer = document.getElementById('estimate-picker-list');
+            const query = document.getElementById('estimate-item-search').value.trim().toLowerCase();
+
+            if (userItems.length === 0) {
+                pickerContainer.innerHTML = `<p class="text-xs text-slate-400 py-2 text-center">No items in inventory yet. Add items first.</p>`;
+                return;
+            }
+
+            const matches = userItems.filter(item =>
+                item.name.toLowerCase().includes(query) ||
+                (item.description && item.description.toLowerCase().includes(query))
+            );
+
+            if (matches.length === 0) {
+                pickerContainer.innerHTML = `<p class="text-xs text-slate-400 py-2 text-center">No matching items found.</p>`;
+                return;
+            }
+
+            pickerContainer.innerHTML = matches.map(item => `
+                <div class="flex items-center justify-between gap-2 bg-white px-3 py-2 rounded-xl border border-slate-200/70">
+                    <div class="min-w-0">
+                        <p class="text-xs font-semibold text-slate-800 truncate">${escapeHtml(item.name)}</p>
+                        <p class="text-[11px] text-slate-400">${formatMoney(item.price)} / ${escapeHtml(item.unit)}</p>
+                    </div>
+                    <button type="button" onclick="addItemToEstimate('${item.id}')"
+                        class="shrink-0 px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-600 text-indigo-600 hover:text-white text-xs font-semibold transition">
+                        + Add
+                    </button>
+                </div>
+            `).join('');
+        }
+
+        function addItemToEstimate(itemId) {
+            const item = userItems.find(i => i.id === itemId);
+            if (!item) return;
+
+            const existing = estimateLines.find(line => line.itemId === itemId);
+            if (existing) {
+                existing.qty = Number((existing.qty + 1).toFixed(3));
+            } else {
+                estimateLines.push({
+                    itemId: item.id,
+                    name: item.name,
+                    unit: item.unit,
+                    price: Number(item.price),
+                    qty: 1
+                });
+            }
+
+            renderEstimateLines();
+        }
+
+        function updateEstimateQty(index, rawValue) {
+            const val = parseFloat(rawValue);
+            if (isNaN(val) || val <= 0) {
+                estimateLines[index].qty = 0;
+            } else {
+                estimateLines[index].qty = val;
+            }
+            updateEstimateTotalOnly();
+        }
+
+        function removeEstimateLine(index) {
+            estimateLines.splice(index, 1);
+            renderEstimateLines();
+        }
+
+        function clearEstimateLines() {
+            estimateLines = [];
+            renderEstimateLines();
+        }
+
+        function updateEstimateTotalOnly() {
+            let grandTotal = 0;
+            estimateLines.forEach((line, idx) => {
+                const lineTotal = line.price * (line.qty || 0);
+                grandTotal += lineTotal;
+                const lineTotalEl = document.getElementById(`est-line-total-${idx}`);
+                if (lineTotalEl) {
+                    lineTotalEl.textContent = formatMoney(lineTotal);
+                }
+            });
+            document.getElementById('estimate-grand-total').textContent = formatMoney(grandTotal);
+        }
+
+        function renderEstimateLines() {
+            const container = document.getElementById('estimate-lines-container');
+            document.getElementById('estimate-line-count').textContent = estimateLines.length;
+
+            if (estimateLines.length === 0) {
+                container.innerHTML = `
+                    <div class="text-center py-8 px-4 rounded-2xl border border-dashed border-slate-200 text-xs text-slate-400">
+                        Select items from the list above to build your estimate.
+                    </div>
+                `;
+                document.getElementById('estimate-grand-total').textContent = '0.00';
+                return;
+            }
+
+            container.innerHTML = estimateLines.map((line, index) => {
+                const total = line.price * (line.qty || 0);
+                return `
+                    <div class="p-3 rounded-2xl bg-white border border-slate-200 shadow-2xs space-y-2">
+                        <div class="flex items-start justify-between gap-2">
+                            <div>
+                                <h4 class="text-xs font-bold text-slate-900">${escapeHtml(line.name)}</h4>
+                                <span class="text-[11px] text-slate-400">Rate: ${formatMoney(line.price)} / ${escapeHtml(line.unit)}</span>
+                            </div>
+                            <button type="button" onclick="removeEstimateLine(${index})" class="text-slate-400 hover:text-rose-600 p-1">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                                </svg>
+                            </button>
+                        </div>
+
+                        <div class="flex items-center justify-between gap-3 pt-1 border-t border-slate-100">
+                            <div class="flex items-center gap-1.5">
+                                <label class="text-[11px] font-medium text-slate-500">Qty:</label>
+                                <input type="number" step="any" min="0.01" value="${line.qty}"
+                                    oninput="updateEstimateQty(${index}, this.value)"
+                                    class="w-20 px-2.5 py-1 rounded-lg border border-slate-200 focus:border-indigo-500 outline-none text-xs font-bold text-slate-800">
+                                <span class="text-xs font-medium text-slate-500">${escapeHtml(line.unit)}</span>
+                            </div>
+
+                            <div class="text-right">
+                                <span id="est-line-total-${index}" class="text-sm font-bold text-indigo-600">${formatMoney(total)}</span>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            updateEstimateTotalOnly();
+        }
+
+        function generateEstimatePDF() {
+            const validLines = estimateLines.filter(l => l.qty > 0);
+            if (validLines.length === 0) {
+                showToast('Add at least one item with quantity > 0', 'error');
+                return;
+            }
+
+            if (!window.jspdf || !window.jspdf.jsPDF) {
+                showToast('PDF library still loading, try again in a second', 'error');
+                return;
+            }
+
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+
+            const pageWidth = doc.internal.pageSize.getWidth();
+            const margin = 15;
+            let cursorY = 18;
+
+            // 1. Top Header: Store Name, Address, Phone
+            const storeName = (currentStore.storeName || 'MY STORE').toUpperCase();
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(18);
+            doc.setTextColor(15, 23, 42);
+            doc.text(storeName, margin, cursorY);
+            cursorY += 6;
+
+            doc.setFont('helvetica', 'normal');
+            doc.setFontSize(10);
+            doc.setTextColor(71, 85, 105);
+
+            if (currentStore.address) {
+                const addressLines = doc.splitTextToSize(currentStore.address, pageWidth - margin * 2);
+                doc.text(addressLines, margin, cursorY);
+                cursorY += addressLines.length * 4.8;
+            }
+
+            if (currentStore.phone) {
+                doc.text(`Phone: ${currentStore.phone}`, margin, cursorY);
+                cursorY += 5.5;
+            }
+
+            // Divider line
+            cursorY += 2;
+            doc.setDrawColor(203, 213, 225);
+            doc.setLineWidth(0.4);
+            doc.line(margin, cursorY, pageWidth - margin, cursorY);
+            cursorY += 7;
+
+            // 2. Estimate Title & Current Date
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(12);
+            doc.setTextColor(79, 70, 229);
+            doc.text('ESTIMATE', margin, cursorY);
+
+            const todayFormatted = new Date().toLocaleDateString('en-GB', {
+                day: '2-digit',
+                month: 'long',
+                year: 'numeric'
+            });
+            doc.setFont('helvetica', 'normal');
+            doc.setFontSize(10);
+            doc.setTextColor(51, 65, 85);
+            doc.text(`Date: ${todayFormatted}`, pageWidth - margin, cursorY, { align: 'right' });
+            cursorY += 6;
+
+            const customerName = document.getElementById('estimate-customer-name').value.trim();
+            if (customerName) {
+                doc.setFont('helvetica', 'bold');
+                doc.text(`Customer: ${customerName}`, margin, cursorY);
+                cursorY += 6;
+            }
+
+            // 3. Itemized Table
+            let grandTotal = 0;
+            const tableRows = validLines.map((line, idx) => {
+                const amount = line.price * line.qty;
+                grandTotal += amount;
+                return [
+                    idx + 1,
+                    line.name,
+                    `${line.qty} ${line.unit}`,
+                    formatMoney(line.price),
+                    formatMoney(amount)
+                ];
+            });
+
+            doc.autoTable({
+                startY: cursorY + 2,
+                head: [['#', 'Item Description', 'Qty & Unit', 'Rate', 'Amount']],
+                body: tableRows,
+                theme: 'grid',
+                margin: { left: margin, right: margin },
+                headStyles: {
+                    fillColor: [79, 70, 229],
+                    textColor: [255, 255, 255],
+                    fontStyle: 'bold',
+                    fontSize: 9.5
+                },
+                bodyStyles: {
+                    fontSize: 9.5,
+                    textColor: [30, 41, 59]
+                },
+                columnStyles: {
+                    0: { cellWidth: 12, halign: 'center' },
+                    1: { cellWidth: 'auto' },
+                    2: { cellWidth: 32, halign: 'right' },
+                    3: { cellWidth: 30, halign: 'right' },
+                    4: { cellWidth: 34, halign: 'right', fontStyle: 'bold' }
+                }
+            });
+
+            // 4. Grand Total Box at Bottom
+            const finalY = doc.lastAutoTable.finalY + 8;
+            doc.setFillColor(248, 250, 252);
+            doc.setDrawColor(203, 213, 225);
+            doc.roundedRect(pageWidth - margin - 78, finalY, 78, 12, 2, 2, 'FD');
+
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(11);
+            doc.setTextColor(15, 23, 42);
+            doc.text('GRAND TOTAL:', pageWidth - margin - 74, finalY + 7.8);
+            doc.text(formatMoney(grandTotal), pageWidth - margin - 4, finalY + 7.8, { align: 'right' });
+
+            // Footer note
+            doc.setFont('helvetica', 'italic');
+            doc.setFontSize(8.5);
+            doc.setTextColor(148, 163, 184);
+            doc.text('Thank you for your business!', margin, finalY + 8);
+
+            // Download PDF File
+            const fileDate = new Date().toISOString().slice(0, 10);
+            doc.save(`Estimate_${fileDate}.pdf`);
+            showToast('Estimate PDF downloaded!');
+        }
+
+        /**
+         * 9. INITIALIZE APP ON LOAD
+         */
+        window.addEventListener('DOMContentLoaded', async () => {
+            try {
+                await openDatabase();
+                const savedUser = localStorage.getItem('storemate_active_user');
+                if (savedUser) {
+                    const userRecord = await dbGet('users', savedUser);
+                    if (userRecord) {
+                        await loginUser(savedUser);
+                        return;
+                    }
+                }
+            } catch (err) {
+                console.error('Initialization error:', err);
+            }
+        });
+    </script>
+</body>
+</html>
